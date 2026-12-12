@@ -18,15 +18,15 @@ Official Coverage Cat CLI for discovery, MCP, read-only tools, and authenticated
 
 ## Who this is for
 
-The CLI is for operator partners who already have an issued Coverage Cat bearer key and want direct discovery/request tooling, plus MCP access to the read-only calculators and homeowners-agent finder.
+The CLI is for operator partners who already have an issued Coverage Cat bearer key and want direct discovery/request tooling, plus MCP access to the read-only calculators.
 
-If you are building a consumer-facing AI agent for an individual shopper, do not install the CLI for that shopper handoff. Install the Coverage Cat umbrella or homeowners skill in that agent instead, let the skill use Coverage Cat's public consumer-prefill flow, keep the returned `uid` plus the freshest rotated `intake_access_token` in chat, continue the direct `/api/intake/:uid/...` follow-up loop there, and fall back to `resume_url` only when the runtime cannot continue directly.
+If you are building a consumer-facing AI agent for an individual shopper, do not install the CLI for that shopper handoff. Install the Coverage Cat umbrella or homeowners skill in that agent instead, let the skill use Coverage Cat's public consumer-prefill flow, store the returned `uid` and newest `intake_access_token` privately, continue the direct `/api/intake/:uid/...` follow-up loop there, and fall back to `resume_url` only when the runtime cannot continue directly.
 
 If that agent first lands on `coveragecat.com`, start with `https://www.coveragecat.com/AGENTS.md`, `https://www.coveragecat.com/agents.txt`, or `https://www.coveragecat.com/.well-known/agents.txt`, then prefer the MCP or REST surfaces those files point to. Do not drive the human browser UI unless Coverage Cat should take over the shopper-facing flow.
 
 If the runtime wants an owner-declared discovery summary instead of inferring endpoints, use `https://www.coveragecat.com/.well-known/integrations.json`. For delegated operator OAuth discovery, use `https://www.coveragecat.com/.well-known/oauth-protected-resource/api/agent/mcp` plus `https://www.coveragecat.com/.well-known/oauth-authorization-server`.
 
-If that consumer-facing runtime supports MCP, default it to Coverage Cat's no-OAuth consumer MCP. Register `https://www.coveragecat.com/.well-known/mcp.json` in manifest-aware hosts, or use `https://www.coveragecat.com/api/consumer/mcp` as the direct transport URL for local Codex CLI / desktop / IDE setups. Keep the session on the default consumer subset: `umbrella_consumer_prefill`, `homeowners_consumer_prefill`, `consumer_intake_issues`, `consumer_intake_patch`, plus `umbrella_consumer_select`, `umbrella_consumer_bind`, `umbrella_consumer_attach`, and `umbrella_consumer_payment` for umbrella post-quote follow-up. For umbrella, stay on that no-operator subset through `payment_needed`, secure payment UI when available, and `payment_url` instead of switching to delegated tools just to reach checkout. For homeowners, stay on the no-operator subset through review and quote follow-up, then let Coverage Cat's consumer portal finish final bind. Use `https://www.coveragecat.com/api/agent/mcp` only for delegated operator workflows that already have bearer auth or OAuth support.
+If that consumer-facing runtime supports MCP, default it to Coverage Cat's no-OAuth consumer MCP. Register `https://www.coveragecat.com/.well-known/mcp.json` in manifest-aware hosts, or use `https://www.coveragecat.com/api/consumer/mcp` as the direct transport URL for local Codex CLI / desktop / IDE setups. Keep the session on the default consumer subset: `umbrella_consumer_prefill`, `homeowners_consumer_prefill`, `consumer_intake_issues`, `consumer_intake_patch`, plus `umbrella_consumer_select`, `umbrella_consumer_bind`, `umbrella_consumer_attach`, and `umbrella_consumer_payment` for umbrella post-quote follow-up. For umbrella, stay on that no-operator subset through `payment_needed`, secure payment UI when available, and `payment_url` instead of switching to delegated tools just to reach checkout. For homeowners, stay on the consumer connection for review, quote polling, selection, bind follow-up and policy support. Use `https://www.coveragecat.com/api/agent/mcp` only for delegated operator workflows that already have bearer auth or OAuth support.
 If Coverage Cat MCP tools are unavailable in a runtime that supports MCP, stop and ask a short choice question instead of telling the user to register `https://www.coveragecat.com/.well-known/mcp.json` immediately.
 Ask the question on its own line exactly as:
 
@@ -45,9 +45,48 @@ Direct-transport symptom table for local Codex:
 
 For umbrella consumer handoffs specifically, the intended direct-follow-up UX is: do not open with a questionnaire on a cold start. Call `/api/consumer/umbrella/prefill` first with the fullest estimate you can justify, prefer canonical umbrella keys such as `address.street`, `address.city`, `address.state`, `address.zip`, `license_state`, `license_number`, `net_worth_numeric`, `required_coverage_e_limit`, and `vehicle_count` or `umbrella_details.motorized_vehicle_count`, and do not send `vehicles` rows before submission; if Markel later needs actual vehicle details, collect them only in the post-select bind continuation. Keep filling behind the scenes until `/api/intake/:uid/issues` reaches `ready_for_submission`, or until it returns a staged review plus bundled shopper-detail `next_question`. On every pre-submit user-facing turn, say explicitly that the application is not submitted yet and Coverage Cat has not received a submitted application yet. On that staged review turn, show the assembled facts and ask only for the explicitly missing shopper-owned details in one plain-English message. Keep already reviewed estimated facts on the review card and invite corrections in the same reply instead of asking the shopper to re-key them. When you list gathered details or remaining items, render them as short labeled bullets or sections rather than a prose paragraph. If any shown value is estimated, mark that bullet or value with `*`, include `* = estimated` once above and once below the list, and do not prefix every estimated line with `[Estimated]`. When Coverage Cat asks for it, that missing-details bundle can include full name, email, phone, full address, birthday, marital status, driver's license state, driver's license number, net worth, and corrections to any estimated facts. If marital status means Coverage Cat still needs spouse or partner details, keep spouse full name, spouse date of birth, spouse driver's license state, and spouse driver's license number in that same single review turn instead of opening a second follow-up. If the shopper gives a birthday in normal US `MM-DD-YYYY` form, normalize it to `YYYY-MM-DD` before patching Coverage Cat. Then submit from that same review turn, and only ask for soft-credit consent later if `/select` requires it after the user picks an offer. When Coverage Cat returns multiple offers, present the alternatives instead of collapsing the result to only the recommended default. Render the offers as a single markdown table with columns `Carrier | Coverage limit | Annual price | Min. auto limits | Notes` (recommended offer first, `(Recommended)` in that row's Notes column). Format prices as `$941/yr` and coverage limits as `$2M` / `$3M`. Do not restate offers in prose. Immediately below the table, render a `**Next steps to purchase:**` bulleted checklist covering: picking an offer, confirming Min. auto limits when shown, any UM/UIM include-or-decline choice when the offer exposes that option, uploading current home and auto declarations pages when any offer is Monoline or Markel, and saying `Yes` to the soft-credit-pull consent that Coverage Cat asks for after selection — never bury these steps in a paragraph. For Monoline and Markel, keep the post-choose loop in chat too: after the user selects the offer, upload any required home and auto declarations through `/api/intake/:uid/attach`; if both files are already available, prefer one attach call with `attachments[]`. If your runtime already has a PDF, PNG, or JPEG on disk and you want to avoid hand-building base64, prefer `/api/intake/:uid/attach-upload?type=...` with `application/octet-stream` instead. Then keep polling `/api/intake/:uid/issues`; once those uploads are on file, `documents_pending_review` usually advances to `payment_needed` within about 5-10 minutes while declarations verification continues in parallel. When payment is ready, call `/api/intake/:uid/payment` with `payment_collection_requested: true`; if the secure payment UI renders, use it and do not ask for card details in chat, otherwise, or if secure setup fails in chat, share the returned `payment_url` with the fallback reason.
 
-For homeowners consumer handoffs specifically, the intended UX is: ask the user only for full name, email, and property address first, recover core shopper and occupancy facts such as date of birth, marital status, and owner-occupied vs new-purchase from the user's own context before calling `/api/consumer/homeowners/prefill`, keep current-policy expiration in that same review turn as an estimated value two months from today instead of breaking it into a separate follow-up, let Coverage Cat estimate the remaining reviewable home fields, allow numbered choices where a number alone as shorthand is easier for occupancy or property type, then show one completed review-and-soft-credit-consent card with clearly separated applicant details, property details, estimated structure details, estimated systems details, and other sections instead of a questionnaire. On every pre-submit user-facing turn, say explicitly that the application is not submitted yet and Coverage Cat has not received a submitted application yet, ask for any remaining items in plain English, and render gathered details plus remaining items as short labeled bullets or sections rather than a prose paragraph. If any shown value is estimated, mark that bullet or value with `*`, include `* = estimated` once above and once below the list, and do not prefix every estimated line with `[Estimated]`.
+## Homeowners eligibility
 
-For delegated homeowners operator submissions specifically, the first `POST /api/agent/homeowners/quotes` create call must already classify each `intake.home[]` row as standard homeowners, condo, or landlord coverage: send `property_type: condo` for condo coverage, `home_ownership: owned_rental` or a rented `rental_status` for landlord coverage, or both a non-rental `home_ownership` and a non-condo `property_type` for standard homeowners. Use `coveragecat openapi yaml` or `GET /api/agent/openapi.yaml` as the static field inventory, treat the response `schema` plus `missing_fields[].enum` as the live requiredness source for that intake, send reviewable estimated `intake.home[]` values with matching `field_estimates`, and never estimate dwelling replacement cost or send lender-only `note_rate`, `term_months`, or escrow flags. For operator dashboard access, `GET /api/agent/homeowners/dashboard` is the JSON status API; open the delegated response `operator_dashboard_url` for a single-intake browser view, or call `POST /api/agent/homeowners/dashboard/session` and open the returned `dashboard_url` for a broader browser session.
+Homeowners shopping is open through the [web form](https://www.coveragecat.com/intake?ltp=owned_homes) and supported AI agents.
+Start a personal application with `homeowners_consumer_prefill` or
+`POST /api/consumer/homeowners/prefill` and `credit_consent_pending: true`.
+Use `consumer_intake_issues` and `consumer_intake_patch` on the same application.
+Delegated operators use `POST /api/agent/homeowners/quotes` with their own credentials.
+Classify **each** home on the first call with its actual property type and occupancy.
+A condo classification identifies an unsupported risk.
+
+Before submission, use the returned `missing_fields` and `schema` to collect these answers.
+Leave unknown screening answers out and ask the homeowner. Never default them to zero or false.
+
+- Send the applicant's three-year homeowners claim count as `intake.home_claims_last_three_years`.
+- For each `intake.home[]`, include the property address, `property_type`, `build_date`,
+  `home_ownership`, applicable `rental_status`, `has_knob_and_tube_wiring`,
+  `has_galvanized_plumbing`, `has_open_home_claim` and `is_under_construction` (unless
+  `home_ownership` is already `under_construction`). Townhouses also need `owns_townhouse_exterior`.
+- If work is underway, ask about `coverage_after_construction`. For coverage during
+  work, collect `under_construction_type` and `is_vacant`. For rentals without active work, also collect vacancy.
+  Coverage after construction requires analyst review.
+
+Coverage Cat cannot quote homes in FL, NY or WA, condos, manufactured or mobile homes,
+buildings with five or more units, townhouses without exterior ownership, or homes built
+before 1900. Other exclusions include knob-and-tube wiring, galvanized plumbing, an
+open home claim, more than two claims in three years, two or more nonpayment
+cancellations, vacancy, structural work during coverage, and an owner renting out
+part of a California single-family home.
+
+If the response says `ineligible`, explain the reasons and stop. Correct factual errors on
+the same application only. For an eligible home, show the review and obtain the required
+consent before submission. Carry the newest access token forward privately. Use
+`homeowners_consumer_select` and `homeowners_consumer_bind` only after the shopper
+approves each step. Carrier signing and payment follow by email.
+
+The example below starts a partial application with sample answers. Use actual answers and a fresh idempotency key for each new request.
+
+```sh
+COVERAGECAT_BEARER= coveragecat request POST /api/consumer/homeowners/prefill --idempotency-key "$(uuidgen)" --json '{"credit_consent_pending":true,"intake":{"home_claims_last_three_years":1,"home":[{"property_type":"single_family","home_ownership":"owned_primary","has_open_home_claim":false,"has_knob_and_tube_wiring":false,"has_galvanized_plumbing":false,"is_under_construction":false}]}}'
+```
+
+Use the delegated dashboard URL for operator access. Never derive dwelling replacement cost from purchase price or appraised value.
 
 ## Install from npm
 
@@ -112,7 +151,7 @@ coveragecat request GET /api/intake/abc123/issues \
 - Discovery JSON and OpenAPI downloads
 - integrations.sh owner declaration download
 - Default consumer MCP discovery/transport helpers plus delegated operator/server-card inspection
-- Read-only calculator and homeowners-agent-finder endpoints
+- Read-only calculator endpoints
 - Generic authenticated requests against the agent-operable API surface
 - Generic public requests against consumer-prefill and direct-intake follow-up endpoints
 

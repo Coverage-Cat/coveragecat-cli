@@ -307,3 +307,35 @@ test("feedback exposes its retry identifier after a lost response without echoin
   });
   assert.equal(retried, 0);
 });
+
+test("homeowners prefill preserves screening answers and does not send operator credentials", async () => {
+  const stdout = capture();
+  const intake = {
+    home_claims_last_three_years: 0,
+    home: [{
+      home_ownership: "owned_primary",
+      property_type: "townhouse",
+      owns_townhouse_exterior: true,
+      has_knob_and_tube_wiring: false,
+      has_galvanized_plumbing: false,
+      has_open_home_claim: false,
+      is_under_construction: false
+    }]
+  };
+  const body = { credit_consent_pending: true, intake };
+  const code = await runCli(
+    ["request", "POST", "/api/consumer/homeowners/prefill", "--json", JSON.stringify(body)],
+    {
+      env: { COVERAGECAT_BEARER: "operator-key" },
+      fetchImpl: async (url, options) => {
+        assert.equal(url, "https://www.coveragecat.com/api/consumer/homeowners/prefill");
+        assert.equal(options.headers.authorization, undefined);
+        assert.deepEqual(JSON.parse(options.body), body);
+        return jsonResponse({ review_summary: { status: "needs_more_info" } });
+      },
+      stdout: stdout.stream,
+    },
+  );
+  assert.equal(code, 0);
+  assert.match(stdout.text(), /needs_more_info/);
+});
