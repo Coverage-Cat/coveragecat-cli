@@ -339,3 +339,32 @@ test("homeowners prefill preserves screening answers and does not send operator 
   assert.equal(code, 0);
   assert.match(stdout.text(), /needs_more_info/);
 });
+
+test("homeowners select sends policy answers and returns exclusions without binding", async () => {
+  const stdout = capture();
+  const answers = {
+    selection_token: "chosen-home",
+    selection_confirmed: true,
+    post_choose: { requirements_met: false },
+  };
+  const code = await runCli(
+    ["request", "POST", "/api/intake/test-home/select", "--bearer", "intake-token",
+      "--idempotency-key", "answer-1", "--json", JSON.stringify(answers)],
+    {
+      env: { COVERAGECAT_BEARER: "operator-key" },
+      fetchImpl: async (url, options) => {
+        assert.equal(url, "https://www.coveragecat.com/api/intake/test-home/select");
+        assert.equal(options.headers.authorization, "Bearer intake-token");
+        assert.equal(options.headers["idempotency-key"], "answer-1");
+        assert.deepEqual(JSON.parse(options.body), answers);
+        return jsonResponse({ resource: { status: "blocked", next_question: {
+          exclusions: [{ key: "requirements_met", message: "Property requirements are not met." }],
+        } } });
+      },
+      stdout: stdout.stream,
+    },
+  );
+  assert.equal(code, 0);
+  assert.match(stdout.text(), /blocked/);
+  assert.match(stdout.text(), /requirements_met/);
+});

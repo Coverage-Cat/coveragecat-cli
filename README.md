@@ -80,10 +80,41 @@ consent before submission. Carry the newest access token forward privately. Use
 `homeowners_consumer_select` and `homeowners_consumer_bind` only after the shopper
 approves each step. Carrier signing and payment follow by email.
 
+### After the shopper chooses a homeowners quote
+
+1. Send the chosen `selection_token` and `selection_confirmed: true` to
+   `homeowners_consumer_select` or `POST /api/intake/:uid/select`. Follow
+   `next_action`. For a browser action, use the returned secure checkout link.
+2. On `needs_more_info_to_bind`, ask only the selected offer’s
+   `next_question.groups[].fields`. Read every checklist item and ask for
+   each acknowledgment explicitly. Never estimate these answers. Delos may ask
+   about five years of losses, Lightspeed about three, and Swyfft about roof terms.
+3. Repeat select with the latest `selected_offer.selection_token`,
+   `selection_confirmed: true` and a top-level `post_choose` object keyed by
+   each field’s `key`. Use JSON booleans, numbers and exact option strings.
+   Send losses as an ordered array of `count` objects using the nested fields.
+   Partial answers are allowed. Read the response for follow-up questions.
+4. On `blocked`, explain `next_question.exclusions` or `eligibility_reasons`.
+   Correct factual mistakes only. Otherwise show the returned alternatives
+   and let the shopper choose again. If none remain, suggest contacting Coverage Cat.
+5. Only when `ready_to_finalize` returns a `bind` action, read back the current
+   `purchase_preview` and get fresh approval. Send the latest `preview_token`
+   and `bind_confirmed: true` to `homeowners_consumer_bind` or
+   `POST /api/intake/:uid/bind`. This starts carrier follow-up.
+
 The example below starts a partial application with sample answers. Use actual answers and a fresh idempotency key for each new request.
 
 ```sh
 COVERAGECAT_BEARER= coveragecat request POST /api/consumer/homeowners/prefill --idempotency-key "$(uuidgen)" --json '{"credit_consent_pending":true,"intake":{"home_claims_last_three_years":1,"home":[{"property_type":"single_family","home_ownership":"owned_primary","has_open_home_claim":false,"has_knob_and_tube_wiring":false,"has_galvanized_plumbing":false,"is_under_construction":false}]}}'
+```
+
+For a follow-up request, use the application’s current intake token. Set
+`SELECTION_JSON` to the selection body above with the shopper’s actual answers.
+Use a fresh idempotency key for each changed request. Reuse a key only for an
+identical retry.
+
+```sh
+coveragecat request POST "/api/intake/$INTAKE_UID/select" --bearer "$INTAKE_ACCESS_TOKEN" --idempotency-key "$(uuidgen)" --json "$SELECTION_JSON"
 ```
 
 Use the delegated dashboard URL for operator access. Never derive dwelling replacement cost from purchase price or appraised value.
