@@ -1,8 +1,12 @@
 # Coverage Cat CLI
 
-## ChatGPT app
+## ChatGPT and hosted Claude
 
-For ChatGPT, connect the Streamable HTTP endpoint `https://www.coveragecat.com/api/chatgpt/mcp`.
+In ChatGPT, open [Coverage Cat Insurance](https://chatgpt.com/plugins/plugin_asdk_app_6ae5aae4a2d4819194f408ff03f33626) and select **Connect**.
+Complete sign-in when prompted. Do not create a private plugin.
+Custom ChatGPT connections use `https://www.coveragecat.com/api/chatgpt/mcp`.
+For hosted Claude, use `https://app.coveragecat.com/api/claude/mcp`.
+
 To resume, call `consumer_intake_issues` with `line: "homeowners"`. Omit `uid`
 to find an authorized application. Ask which home only if there are several.
 For a new shopper, check availability and send the state and optional property
@@ -13,8 +17,8 @@ the secure site or with the insurer. The hosted `consumer_intake_patch` accepts
 homeowners comparison terms and preferences. Select only an offer the shopper
 explicitly chooses. Stay on the dedicated connector and keep credentials private.
 
-The default consumer MCP and REST instructions below apply to other hosts and
-retain their existing upload and payment capabilities.
+The public consumer MCP and REST instructions below apply to direct clients
+such as Codex and Claude Code. Their upload and payment options are unchanged.
 
 Official Coverage Cat CLI for discovery, MCP, read-only tools, and authenticated agent-operable API requests.
 
@@ -29,12 +33,17 @@ If that agent first lands on `coveragecat.com`, start with `https://www.coverage
 If the runtime wants an owner-declared discovery summary instead of inferring endpoints, use `https://www.coveragecat.com/.well-known/integrations.json`. For delegated operator OAuth discovery, use `https://www.coveragecat.com/.well-known/oauth-protected-resource/api/agent/mcp` plus `https://www.coveragecat.com/.well-known/oauth-authorization-server`.
 
 If that consumer-facing runtime supports MCP, default it to Coverage Cat's no-OAuth consumer MCP. Register `https://www.coveragecat.com/.well-known/mcp.json` in manifest-aware hosts, or use `https://www.coveragecat.com/api/consumer/mcp` as the direct transport URL for local Codex CLI / desktop / IDE setups. Keep the session on the default consumer subset: `umbrella_consumer_prefill`, `homeowners_consumer_prefill`, `consumer_intake_issues`, `consumer_intake_patch`, plus `umbrella_consumer_select`, `umbrella_consumer_bind`, `umbrella_consumer_attach`, and `umbrella_consumer_payment` for umbrella post-quote follow-up. For umbrella, stay on that no-operator subset through `payment_needed`, secure payment UI when available, and `payment_url` instead of switching to delegated tools just to reach checkout. For homeowners, stay on the consumer connection for review, quote polling, selection, bind follow-up and policy support. Use `https://www.coveragecat.com/api/agent/mcp` only for delegated operator workflows that already have bearer auth or OAuth support.
-If Coverage Cat MCP tools are unavailable in a runtime that supports MCP, stop and ask a short choice question instead of telling the user to register `https://www.coveragecat.com/.well-known/mcp.json` immediately.
-Ask the question on its own line exactly as:
 
-Would you like to install the Coverage Cat MCP (recommended) or use the REST/CLI tools instead?
-
-Only share `https://www.coveragecat.com/.well-known/mcp.json` after the user chooses MCP or asks for setup details.
+Use the shopper’s existing connection. If it is starting, wait for discovery
+and check once more. If there is no connection and the shopper has not already
+requested setup, offer it before asking for documents or personal details.
+For example, “Should I connect Coverage Cat to compare your options?”
+With permission, follow the host’s setup steps.
+In Codex, try “Install the Coverage Cat MCP from coveragecat.com.”
+In a new session, verify the public consumer connection with `docs_list_topics`
+and check for the shopping tool. If setup is declined or unavailable, offer
+the website. Honor an explicit request for a supported API or CLI. Keep hosted
+shopping on its dedicated connection.
 
 Keep the shopper on the MCP or REST loop until Coverage Cat returns `resume_url` or you intentionally hand the browser over to Coverage Cat. `/umbrella` or `/intake` are fallback browser starts, not the preferred purchase entrypoint.
 
