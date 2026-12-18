@@ -3,13 +3,15 @@
 ## ChatGPT app
 
 For ChatGPT, connect the Streamable HTTP endpoint `https://www.coveragecat.com/api/chatgpt/mcp`.
-For homeowners, check availability and start with only the property state and
-optional property type. Share `secure_action_url` for private details, consent
-and submission on Coverage Cat. Resume the same `uid` with `consumer_intake_issues`
-to compare quotes. Only select an offer the shopper explicitly chooses.
-The hosted `consumer_intake_patch` tool is for umbrella estimates only.
-Keep uploads, payment and signing on the secure site or with the insurer.
-Stay on the dedicated connector and never ask for credentials in chat.
+To resume, call `consumer_intake_issues` with `line: "homeowners"`. Omit `uid`
+to find an authorized application. Ask which home only if there are several.
+For a new shopper, check availability and send the state and optional property
+type to `homeowners_consumer_prefill`. For a renewal, add `secure_upload_requested: true`
+and share `secure_action_url`, or use `renewal_upload_url` on an existing application.
+Keep documents, identity, addresses, consent, submission, payment and signing on
+the secure site or with the insurer. The hosted `consumer_intake_patch` accepts
+homeowners comparison terms and preferences. Select only an offer the shopper
+explicitly chooses. Stay on the dedicated connector and keep credentials private.
 
 The default consumer MCP and REST instructions below apply to other hosts and
 retain their existing upload and payment capabilities.
@@ -44,6 +46,33 @@ Direct-transport symptom table for local Codex:
 - If local Codex delegated OAuth for `https://www.coveragecat.com/api/agent/mcp` fails because the host rejects the local callback URL, keep shopper flows on the consumer MCP and use the delegated operator MCP only from a bearer-token setup or an OAuth host whose callback policy is already compatible.
 
 For umbrella consumer handoffs specifically, the intended direct-follow-up UX is: do not open with a questionnaire on a cold start. Call `/api/consumer/umbrella/prefill` first with the fullest estimate you can justify, prefer canonical umbrella keys such as `address.street`, `address.city`, `address.state`, `address.zip`, `license_state`, `license_number`, `net_worth_numeric`, `required_coverage_e_limit`, and `vehicle_count` or `umbrella_details.motorized_vehicle_count`, and do not send `vehicles` rows before submission; if Markel later needs actual vehicle details, collect them only in the post-select bind continuation. Keep filling behind the scenes until `/api/intake/:uid/issues` reaches `ready_for_submission`, or until it returns a staged review plus bundled shopper-detail `next_question`. On every pre-submit user-facing turn, say explicitly that the application is not submitted yet and Coverage Cat has not received a submitted application yet. On that staged review turn, show the assembled facts and ask only for the explicitly missing shopper-owned details in one plain-English message. Keep already reviewed estimated facts on the review card and invite corrections in the same reply instead of asking the shopper to re-key them. When you list gathered details or remaining items, render them as short labeled bullets or sections rather than a prose paragraph. If any shown value is estimated, mark that bullet or value with `*`, include `* = estimated` once above and once below the list, and do not prefix every estimated line with `[Estimated]`. When Coverage Cat asks for it, that missing-details bundle can include full name, email, phone, full address, birthday, marital status, driver's license state, driver's license number, net worth, and corrections to any estimated facts. If marital status means Coverage Cat still needs spouse or partner details, keep spouse full name, spouse date of birth, spouse driver's license state, and spouse driver's license number in that same single review turn instead of opening a second follow-up. If the shopper gives a birthday in normal US `MM-DD-YYYY` form, normalize it to `YYYY-MM-DD` before patching Coverage Cat. Then submit from that same review turn, and only ask for soft-credit consent later if `/select` requires it after the user picks an offer. When Coverage Cat returns multiple offers, present the alternatives instead of collapsing the result to only the recommended default. Render the offers as a single markdown table with columns `Carrier | Coverage limit | Annual price | Min. auto limits | Notes` (recommended offer first, `(Recommended)` in that row's Notes column). Format prices as `$941/yr` and coverage limits as `$2M` / `$3M`. Do not restate offers in prose. Immediately below the table, render a `**Next steps to purchase:**` bulleted checklist covering: picking an offer, confirming Min. auto limits when shown, any UM/UIM include-or-decline choice when the offer exposes that option, uploading current home and auto declarations pages when any offer is Monoline or Markel, and saying `Yes` to the soft-credit-pull consent that Coverage Cat asks for after selection — never bury these steps in a paragraph. For Monoline and Markel, keep the post-choose loop in chat too: after the user selects the offer, upload any required home and auto declarations through `/api/intake/:uid/attach`; if both files are already available, prefer one attach call with `attachments[]`. If your runtime already has a PDF, PNG, or JPEG on disk and you want to avoid hand-building base64, prefer `/api/intake/:uid/attach-upload?type=...` with `application/octet-stream` instead. Then keep polling `/api/intake/:uid/issues`; once those uploads are on file, `documents_pending_review` usually advances to `payment_needed` within about 5-10 minutes while declarations verification continues in parallel. When payment is ready, call `/api/intake/:uid/payment` with `payment_collection_requested: true`; if the secure payment UI renders, use it and do not ask for card details in chat, otherwise, or if secure setup fails in chat, share the returned `payment_url` with the fallback reason.
+
+## Comparing a renewal
+
+For “Can you beat my renewal?” use available records first. Ask for a notice or
+current policy if needed, then ask only for missing facts. On public consumer
+MCP or REST, with the shopper’s permission, send a single-home PDF, JPEG or PNG
+(up to 5 MiB) as base64 in `policy_document.content`. Use a private request body.
+Keep files and encoded contents out of shell arguments, history and logs.
+Coverage Cat saves the upload to the shopper’s profile and uses OpenAI to read it.
+Start with `credit_consent_pending: true` or update the same authorized application.
+Send documents separately from any consent or submission. Follow `next_action`
+and group estimates once for review.
+
+Use saved `current_policy` and `shopping_preferences` on every comparison. For
+a hypothetical deductible, preview the change using the latest private access token.
+
+```sh
+COVERAGECAT_BEARER="$INTAKE_ACCESS_TOKEN" coveragecat request PATCH "/api/intake/$INTAKE_UID" \
+  --idempotency-key "$(uuidgen)" \
+  --json '{"shopping_preferences":{"max_deductible":2500},"preview_only":true}'
+```
+
+Omit `preview_only` to save a change the shopper requested. Compare annual cost,
+deductibles, limits, roof exclusions, actual cash value and non-admitted status.
+Call out unverified terms. When supported, schedule checks at `poll_after_seconds`
+and notify once when quotes arrive. Otherwise explain the returned email option
+and how to resume. Give one status update per meaningful transition.
 
 ## Homeowners eligibility
 
@@ -93,7 +122,9 @@ For consumer REST, send the same top-level receipts and confirmation to
 `PATCH /api/intake/:uid` with any factual edits directly at the top level.
 Carry the newest access token forward privately. Use
 `homeowners_consumer_select` and `homeowners_consumer_bind` only after the shopper
-approves each step. Carrier signing and payment follow by email.
+approves each step. Follow the returned payment and signature instructions.
+Report each verified milestone separately. A purchase request or payment does
+not establish issuance. A null milestone is unknown.
 
 ### After the shopper chooses a homeowners quote
 
@@ -129,7 +160,7 @@ Use a fresh idempotency key for each changed request. Reuse a key only for an
 identical retry.
 
 ```sh
-coveragecat request POST "/api/intake/$INTAKE_UID/select" --bearer "$INTAKE_ACCESS_TOKEN" --idempotency-key "$(uuidgen)" --json "$SELECTION_JSON"
+COVERAGECAT_BEARER="$INTAKE_ACCESS_TOKEN" coveragecat request POST "/api/intake/$INTAKE_UID/select" --idempotency-key "$(uuidgen)" --json "$SELECTION_JSON"
 ```
 
 Use the delegated dashboard URL for operator access. Never derive dwelling replacement cost from purchase price or appraised value.
