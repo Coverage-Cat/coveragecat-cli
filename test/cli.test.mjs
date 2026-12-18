@@ -340,6 +340,41 @@ test("homeowners prefill preserves screening answers and does not send operator 
   assert.match(stdout.text(), /needs_more_info/);
 });
 
+test("homeowners review forwards consent and a separate service choice without intake edits", async () => {
+  const stdout = capture();
+  const receipt = {
+    answer: "Yes",
+    shown_to_user: true,
+    collected_from_user: true,
+    presented_at: new Date().toISOString(),
+    disclosure_version: "credit-v1",
+    disclosure_hash: "credit-hash",
+  };
+  const body = {
+    credit_consent: receipt,
+    contact_preferences: {
+      service_sms: { ...receipt, answer: "No", disclosure_version: "sms-v1", disclosure_hash: "sms-hash" },
+    },
+    confirm_submission: true,
+  };
+  const code = await runCli(
+    ["request", "PATCH", "/api/intake/test-home", "--bearer", "intake-token", "--json", JSON.stringify(body)],
+    {
+      env: { COVERAGECAT_BEARER: "operator-key" },
+      fetchImpl: async (url, options) => {
+        assert.equal(url, "https://www.coveragecat.com/api/intake/test-home");
+        assert.equal(options.method, "PATCH");
+        assert.equal(options.headers.authorization, "Bearer intake-token");
+        assert.deepEqual(JSON.parse(options.body), body);
+        return jsonResponse({ resource: { status: "pending_quotes" } });
+      },
+      stdout: stdout.stream,
+    },
+  );
+  assert.equal(code, 0);
+  assert.match(stdout.text(), /pending_quotes/);
+});
+
 test("homeowners select sends policy answers and returns exclusions without binding", async () => {
   const stdout = capture();
   const answers = {

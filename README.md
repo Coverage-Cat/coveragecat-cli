@@ -3,13 +3,13 @@
 ## ChatGPT app
 
 For ChatGPT, connect the Streamable HTTP endpoint `https://www.coveragecat.com/api/chatgpt/mcp`.
-Use the tools advertised by that endpoint to prepare the application, obtain the
-shopper's consent, compare quotes, and select an offer. Present its `checkout_url`
-or `payment_url` as a link: the shopper completes document uploads and final
-checkout on Coverage Cat's website. Afterward, read status or the policy tool.
-Do not open or complete checkout for the shopper, collect card details in chat,
-or switch to another MCP/REST endpoint to bypass website checkout. ChatGPT's
-intake tokens and sessions work only on its dedicated endpoint.
+For homeowners, check availability and start with only the property state and
+optional property type. Share `secure_action_url` for private details, consent
+and submission on Coverage Cat. Resume the same `uid` with `consumer_intake_issues`
+to compare quotes. Only select an offer the shopper explicitly chooses.
+The hosted `consumer_intake_patch` tool is for umbrella estimates only.
+Keep uploads, payment and signing on the secure site or with the insurer.
+Stay on the dedicated connector and never ask for credentials in chat.
 
 The default consumer MCP and REST instructions below apply to other hosts and
 retain their existing upload and payment capabilities.
@@ -75,8 +75,23 @@ cancellations, vacancy, structural work during coverage, and an owner renting ou
 part of a California single-family home.
 
 If the response says `ineligible`, explain the reasons and stop. Correct factual errors on
-the same application only. For an eligible home, show the review and obtain the required
-consent before submission. Carry the newest access token forward privately. Use
+the same application only. For public consumer MCP and REST, wait for `ready_for_review`
+before requesting consent, even if the disclosure appears earlier. The application
+is still unsubmitted. Show the review and the complete `credit_consent_disclosure.text`
+verbatim. Collect the homeowner's answer separately from approval to submit.
+
+On public consumer MCP, send
+`consumer_intake_patch` with the same `uid` and one top-level `credit_consent` receipt
+containing the answer, `shown_to_user: true`, `collected_from_user: true`, the actual
+RFC 3339 `presented_at` and the returned `version` and `text_hash` as `disclosure_version`
+and `disclosure_hash`. Include `confirm_submission: true` in that call only with a Yes
+and explicit approval. Send optional `contact_preferences` alongside it only for
+separately answered service disclosures. Omit `intake` unless editing facts. Never
+duplicate receipts inside it.
+
+For consumer REST, send the same top-level receipts and confirmation to
+`PATCH /api/intake/:uid` with any factual edits directly at the top level.
+Carry the newest access token forward privately. Use
 `homeowners_consumer_select` and `homeowners_consumer_bind` only after the shopper
 approves each step. Carrier signing and payment follow by email.
 
