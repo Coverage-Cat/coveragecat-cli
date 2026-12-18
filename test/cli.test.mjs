@@ -340,6 +340,53 @@ test("homeowners prefill preserves screening answers and does not send operator 
   assert.match(stdout.text(), /needs_more_info/);
 });
 
+test("homeowners renewal prefill needs no intake or operator credentials", async () => {
+  const stdout = capture();
+  const body = {
+    credit_consent_pending: true,
+    policy_document: { content: Buffer.from("%PDF-1.7 sample").toString("base64") },
+  };
+  const code = await runCli(
+    ["request", "POST", "/api/consumer/homeowners/prefill", "--json", JSON.stringify(body)],
+    {
+      env: { COVERAGECAT_BEARER: "operator-key" },
+      fetchImpl: async (url, options) => {
+        assert.equal(url, "https://www.coveragecat.com/api/consumer/homeowners/prefill");
+        assert.equal(options.headers.authorization, undefined);
+        assert.deepEqual(JSON.parse(options.body), body);
+        return jsonResponse({ status: "processing_document", next_action: { type: "poll" } });
+      },
+      stdout: stdout.stream,
+    },
+  );
+  assert.equal(code, 0);
+  assert.match(stdout.text(), /processing_document/);
+  assert.ok(!stdout.text().includes(body.policy_document.content));
+});
+
+test("a deductible preview forwards only hypothetical terms and the application token", async () => {
+  const stdout = capture();
+  const body = { shopping_preferences: { max_deductible: 2500 }, preview_only: true };
+  const code = await runCli(
+    ["request", "PATCH", "/api/intake/test-home",
+      "--idempotency-key", "preview-1", "--json", JSON.stringify(body)],
+    {
+      env: { COVERAGECAT_BEARER: "intake-token" },
+      fetchImpl: async (url, options) => {
+        assert.equal(url, "https://www.coveragecat.com/api/intake/test-home");
+        assert.equal(options.method, "PATCH");
+        assert.equal(options.headers.authorization, "Bearer intake-token");
+        assert.equal(options.headers["idempotency-key"], "preview-1");
+        assert.deepEqual(JSON.parse(options.body), body);
+        return jsonResponse({ resource: { preview_only: true, application_submitted: true } });
+      },
+      stdout: stdout.stream,
+    },
+  );
+  assert.equal(code, 0);
+  assert.match(stdout.text(), /preview_only/);
+});
+
 test("homeowners review forwards consent and a separate service choice without intake edits", async () => {
   const stdout = capture();
   const receipt = {
